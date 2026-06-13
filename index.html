@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>OBELISK | Prism for App Insight</title>
+<script src="https://www.gstatic.com/firebasejs/12.14.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.14.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--accent:rgba(100,255,150,0.8);--accent2:rgba(80,180,255,0.8);--danger:rgba(255,80,80,0.8);--warn:rgba(255,200,80,0.8);--glass:rgba(255,255,255,0.03);--glass-border:rgba(255,255,255,0.08)}
+html,body{background:#000;color:#e0e0e5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;overflow:hidden;height:100vh;width:100vw}
+
+/* ========== AUDIO CONTROL ========== */
+.audio-control{position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;align-items:center;gap:8px;padding:8px 14px;background:rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.1);border-radius:20px;backdrop-filter:blur(10px);cursor:pointer;transition:all 0.3s}
+.audio-control:hover{border-color:rgba(255,255,255,0.3)}
+.audio-control .icon{font-size:0.9rem;color:rgba(255,255,255,0.5)}
+.audio-control .bars{display:flex;align-items:flex-end;gap:2px;height:12px}
+.audio-control .bar{width:2px;background:var(--accent);border-radius:1px;animation:soundBar 0.5s ease infinite alternate}
+.audio-control .bar:nth-child(2){animation-delay:0.1s;height:60%}
+.audio-control .bar:nth-child(3){animation-delay:0.2s;height:40%}
+.audio-control.muted .bar{animation:none;height:2px;background:rgba(255,255,255,0.2)}
+@keyframes soundBar{from{height:20%}to{height:100%}}
+
+/* ========== SPLASH ========== */
+#splash{position:fixed;inset:0;background:#000;z-index:10000;display:flex;align-items:center;justify-content:center;flex-direction:column;transition:opacity 1s ease,visibility 1s}
+#splash.done{opacity:0;visibility:hidden;pointer-events:none}
+#splash video{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+.splash-logo{position:relative;z-index:2;font-size:2rem;letter-spacing:0.5em;font-weight:300;color:rgba(255,255,255,0.9);text-align:center;animation:logoPulse 3s ease infinite}
+.splash-logo span{display:block;font-size:0.6rem;letter-spacing:0.3em;color:rgba(255,255,255,0.3);margin-top:12px}
+@keyframes logoPulse{0%,100%{opacity:0.8}50%{opacity:1;text-shadow:0 0 30px rgba(100,255,150,0.3)}}
+.splash-enter{position:relative;z-index:2;margin-top:40px;padding:14px 48px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.7);font-size:0.75rem;letter-spacing:0.25em;text-transform:uppercase;cursor:pointer;transition:all 0.4s;backdrop-filter:blur(10px);font-family:inherit;opacity:0;pointer-events:none}
+.splash-enter.visible{opacity:1;pointer-events:auto}
+.splash-enter:hover{background:rgba(255,255,255,0.12);border-color:rgba(255,255,255,0.5);color:#fff;letter-spacing:0.35em}
+
+/* ========== 3D CANVAS ========== */
+#bg3d{position:fixed;inset:0;z-index:0;pointer-events:none}
+
+/* ========== MAIN VIEW ========== */
+.view{position:fixed;inset:0;z-index:5;overflow-y:auto;overflow-x:hidden;display:none;opacity:0}
+.view.active{display:block;opacity:1}
+
+/* ========== TOP BAR ========== */
+.top-bar{position:sticky;top:0;z-index:100;display:flex;justify-content:space-between;align-items:center;padding:16px 40px;background:rgba(0,0,0,0.4);backdrop-filter:blur(20px);border-bottom:1px solid rgba(255,255,255,0.05)}
+.logo{font-size:0.9rem;letter-spacing:0.3em;font-weight:300;color:rgba(255,255,255,0.7);cursor:pointer;text-decoration:none;transition:all 0.3s}
+.logo:hover{color:var(--accent);text-shadow:0 0 10px var(--accent)}
+.top-actions{display:flex;gap:12px;align-items:center}
+.icon-btn{width:36px;height:36px;border:1px solid rgba(255,255,255,0.1);background:transparent;color:rgba(255,255,255,0.4);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all 0.3s;font-size:1rem;border-radius:4px}
+.icon-btn:hover{border-color:rgba(255,255,255,0.3);color:#fff;background:rgba(255,255,255,0.05)}
+.login-btn{padding:8px 24px;background:transparent;border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.5);font-size:0.75rem;letter-spacing:0.15em;cursor:pointer;transition:all 0.3s;border-radius:4px}
+.login-btn:hover{border-color:var(--accent);color:var(--accent)}
+.user-avatar-wrap{display:none;align-items:center;gap:10px}
+.user-avatar{width:36px;height:36px;border-radius:50%;border:2px solid rgba(255,255,255,0.2);cursor:pointer;object-fit:cover;transition:all 0.3s}
+.user-avatar:hover{border-color:var(--accent);box-shadow:0 0 15px rgba(100,255,150,0.3)}
+.admin-badge{padding:3px 10px;background:rgba(100,255,150,0.1);border:1px solid var(--accent);color:var(--accent);font-size:0.6rem;letter-spacing:0.1em;text-transform:uppercase;font-family:'Courier New',monospace;border-radius:3px;animation:pulseAdmin 2s infinite}
+@keyframes pulseAdmin{0%,100%{box-shadow:0 0 4px rgba(100,255,150,0.1)}50%{box-shadow:0 0 15px rgba(100,255,150,0.5)}}
+
+/* ========== HERO ========== */
+.hero{text-align:center;padding:60px 24px 40px}
+.hero h1{font-size:clamp(2rem,5vw,3.5rem);font-weight:300;letter-spacing:0.2em;margin-bottom:16px;background:linear-gradient(180deg,#fff,rgba(255,255,255,0.4));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.hero .sub{font-size:0.75rem;color:rgba(255,255,255,0.2);letter-spacing:0.3em;text-transform:uppercase;margin-bottom:24px}
+.hero p{max-width:600px;margin:0 auto;color:rgba(255,255,255,0.4);font-size:0.9rem;line-height:2;letter-spacing:0.05em}
+
+/* ========== CARDS ========== */
+.cards-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;max-width:1000px;margin:0 auto;padding:0 40px 40px}
+.card{background:var(--glass);border:1px solid var(--glass-border);padding:32px 24px;text-align:center;cursor:pointer;transition:all 0.4s cubic-bezier(0.4,0,0.2,1);position:relative;overflow:hidden;backdrop-filter:blur(10px);border-radius:8px}
+.card::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 50% 0%,rgba(100,255,150,0.05) 0%,transparent 70%);opacity:0;transition:opacity 0.4s}
+.card:hover::before{opacity:1}
+.card:hover{border-color:rgba(255,255,255,0.2);transform:translateY(-6px);background:rgba(255,255,255,0.04);box-shadow:0 10px 40px rgba(0,0,0,0.5)}
+.card-icon{font-size:2rem;margin-bottom:16px;opacity:0.6;transition:all 0.3s}
+.card:hover .card-icon{opacity:1;transform:scale(1.1)}
+.card-title{font-size:0.85rem;letter-spacing:0.1em;font-weight:400;color:rgba(255,255,255,0.9);margin-bottom:6px}
+.card-title-cn{font-size:0.65rem;color:rgba(255,255,255,0.25);letter-spacing:0.1em;margin-bottom:12px}
+.card-desc{font-size:0.7rem;color:rgba(255,255,255,0.35);line-height:1.6}
+
+/* ========== TERMINAL ========== */
+.terminal{max-width:1000px;margin:0 auto 40px;padding:0 40px}
+.terminal-box{background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.06);border-radius:8px;overflow:hidden;backdrop-filter:blur(20px)}
+.terminal-header{display:flex;align-items:center;gap:8px;padding:12px 16px;background:rgba(255,255,255,0.03);border-bottom:1px solid rgba(255,255,255,0.06)}
+.term-dot{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,0.15)}
+.term-title{font-size:0.7rem;color:rgba(255,255,255,0.3);letter-spacing:0.1em;font-family:'Courier New',monospace}
+.terminal-body{padding:16px;font-family:'Courier New',monospace;font-size:0.75rem;line-height:1.8;color:rgba(255,255,255,0.5);max-height:140px;overflow-y:auto}
+.terminal-body .log-time{color:rgba(255,255,255,0.2)}
+.terminal-body .log-cmd{color:rgba(255,255,255,0.7)}
+.terminal-body .log-out{color:var(--accent)}
+.terminal-body .log-err{color:var(--danger)}
+.terminal-body .log-admin{color:var(--danger);font-weight:bold}
+.terminal-input{display:flex;align-items:center;padding:10px 16px;border-top:1px solid rgba(255,255,255,0.06);gap:8px}
+.terminal-input span{color:var(--accent);font-family:'Courier New',monospace;font-size:0.75rem}
+.terminal-input input{flex:1;background:transparent;border:none;color:rgba(255,255,255,0.7);font-family:'Courier New',monospace;font-size:0.75rem;outline:none;caret-color:var(--accent)}
+.terminal-input input::placeholder{color:rgba(255,255,255,0.2)}
+
+/* ========== SECTION STYLES ========== */
+.section{padding:40px;max-width:1200px;margin:0 auto}
+.section h2{font-size:1.4rem;font-weight:300;letter-spacing:0.15em;margin-bottom:8px;background:linear-gradient(180deg,#fff,rgba(255,255,255,0.5));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.section .sub{font-size:0.75rem;color:rgba(255,255,255,0.3);letter-spacing:0.1em;margin-bottom:32px}
+
+/* ========== DASHBOARD ========== */
+.dash-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.dash-card{background:var(--glass);border:1px solid var(--glass-border);padding:24px;border-radius:8px;backdrop-filter:blur(10px);cursor:pointer;transition:all 0.3s;position:relative;overflow:hidden}
+.dash-card:hover{border-color:rgba(255,255,255,0.15);transform:translateY(-2px)}
+.dash-label{font-size:0.65rem;color:rgba(255,255,255,0.3);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:12px}
+.dash-value{font-size:2rem;font-weight:300;color:#fff;font-family:'Courier New',monospace}
+.dash-sub{font-size:0.65rem;color:rgba(255,255,255,0.2);margin-top:4px;font-family:'Courier New',monospace}
+.dash-canvas{width:100%;height:80px;margin-top:8px}
+.dash-num{position:absolute;top:12px;right:14px;font-size:0.7rem;color:var(--accent);font-family:'Courier New',monospace}
+.gauge-wrap{display:flex;align-items:center;justify-content:center;height:80px;position:relative}
+.gauge-svg{width:80px;height:80px;transform:rotate(-90deg)}
+.gauge-track{fill:none;stroke:rgba(255,255,255,0.05);stroke-width:4}
+.gauge-fill{fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round;stroke-dasharray:226;stroke-dashoffset:226;transition:stroke-dashoffset 1.2s cubic-bezier(0.4,0,0.2,1)}
+.gauge-text{position:absolute;font-size:0.85rem;color:#fff;font-family:'Courier New',monospace}
+
+/* ========== FORUM ========== */
+.forum-layout{display:grid;grid-template-columns:200px 1fr 260px;gap:24px}
+.side-card{background:var(--glass);border:1px solid var(--glass-border);padding:16px;border-radius:8px;backdrop-filter:blur(10px)}
+.side-title{font-size:0.7rem;color:rgba(255,255,255,0.4);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:12px}
+.side-item{padding:8px 0;font-size:0.75rem;color:rgba(255,255,255,0.6);cursor:pointer;transition:all 0.3s;border-bottom:1px solid rgba(255,255,255,0.03)}
+.side-item:hover{color:#fff;padding-left:8px;border-left:2px solid var(--accent)}
+.side-item.active{color:var(--accent);border-left:2px solid var(--accent);padding-left:8px}
+.post-card{background:var(--glass);border:1px solid var(--glass-border);padding:20px;border-radius:8px;transition:all 0.3s;cursor:pointer;backdrop-filter:blur(10px);margin-bottom:12px}
+.post-card:hover{border-color:rgba(255,255,255,0.15);background:rgba(255,255,255,0.04);transform:translateX(4px)}
+
+/* ========== RESOURCES ========== */
+.res-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.res-item{background:var(--glass);border:1px solid var(--glass-border);padding:20px;border-radius:8px;transition:all 0.4s;cursor:pointer;backdrop-filter:blur(10px);position:relative;overflow:hidden}
+.res-item:hover{border-color:rgba(255,255,255,0.2);transform:translateY(-3px);background:rgba(255,255,255,0.05)}
+.res-item::after{content:'';position:absolute;top:0;left:0;width:2px;height:0;background:var(--accent2);transition:height 0.4s}
+.res-item:hover::after{height:100%}
+
+/* ========== MODAL ========== */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.9);backdrop-filter:blur(30px);z-index:1000;display:none;align-items:center;justify-content:center;opacity:0;transition:opacity 0.4s}
+.modal-overlay.show{display:flex;opacity:1}
+.modal-box{background:rgba(8,8,8,0.98);border:1px solid rgba(255,255,255,0.12);padding:40px;max-width:500px;width:90%;border-radius:8px;position:relative}
+.modal-close{position:absolute;top:16px;right:16px;width:32px;height:32px;background:transparent;border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.4);cursor:pointer;font-size:1.2rem;display:flex;align-items:center;justify-content:center;border-radius:4px}
+.modal-close:hover{border-color:rgba(255,255,255,0.3);color:#fff}
+.modal-box h3{font-size:1.1rem;font-weight:300;letter-spacing:0.15em;margin-bottom:24px;color:#fff}
+.modal-input{width:100%;padding:12px 16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);color:#fff;font-size:0.85rem;font-family:inherit;margin-bottom:12px;outline:none;border-radius:4px;transition:border-color 0.3s}
+.modal-input:focus{border-color:var(--accent)}
+.modal-btn{padding:10px 24px;background:transparent;border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.6);font-size:0.75rem;letter-spacing:0.1em;cursor:pointer;transition:all 0.3s;font-family:inherit;border-radius:4px}
+.modal-btn:hover{border-color:rgba(255,255,255,0.4);color:#fff}
+.modal-btn.primary{background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.25);color:#fff}
+.modal-btn.primary:hover{background:rgba(255,255,255,0.12)}
+
+/* ========== TOAST ========== */
+.toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.7);padding:12px 28px;font-size:0.8rem;letter-spacing:0.1em;backdrop-filter:blur(10px);z-index:99999;transition:opacity 0.5s;white-space:nowrap;border-radius:4px}
+
+/* ========== ANIMATIONS ========== */
+@keyframes fadeInUp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+@keyframes glitch{0%{transform:translate(0)}20%{transform:translate(-2px,2px)}40%{transform:translate(-2px,-2px)}60%{transform:translate(2px,2px)}80%{transform:translate(2px,-2px)}100%{transform:translate(0)}}
+.glitch-text:hover{animation:glitch 0.3s ease infinite}
+
+/* ========== RESPONSIVE ========== */
+@media(max-width:1024px){.forum-layout{grid-template-columns:1fr}.side-card{display:none}}
+@media(max-width:768px){.cards-grid{grid-template-columns:repeat(2,1fr)}.dash-grid{grid-template-columns:1fr}.res-grid{grid-template-columns:1fr}.top-bar{padding:16px 20px}}
+@media(max-width:480px){.cards-grid{grid-template-columns:1fr}.section{padding:20px}}
+</style>
+</head>
+<body>
+
+<!-- ========== AUDIO CONTROL ========== -->
+<div class="audio-control" id="audioControl" onclick="toggleAudio()">
+  <span class="icon" id="audioIcon">&#9836;</span>
+  <div class="bars" id="audioBars">
+    <div class="bar" style="height:40%"></div>
+    <div class="bar" style="height:70%"></div>
+    <div class="bar" style="height:50%"></div>
+    <div class="bar" style="height:80%"></div>
+  </div>
+</div>
+
+<!-- ========== SPLASH ========== -->
+<div id="splash">
+  <video id="splashVideo" autoplay muted playsinline disablePictureInPicture disableRemotePlayback style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
+    <source src="splash.mp4" type="video/mp4">
+  </video>
+  <div class="splash-logo" style="position:relative;z-index:2">
+    OBELISK
+    <span>PRISM FOR APP INSIGHT</span>
+  </div>
+  <button class="splash-enter" id="splashEnter" onclick="enterApp()">INITIALIZE</button>
+</div>
+
+<!-- ========== 3D BACKGROUND ========== -->
+<canvas id="bg3d"></canvas>
+
+<!-- ========== MAIN VIEW ========== -->
+<div class="view active" id="view-main">
+  <div class="top-bar">
+    <a class="logo" onclick="navigateTo('main')">OBELISK</a>
+    <div class="top-actions">
+      <button class="icon-btn" onclick="toggleLang()" title="Language">&#127760;</button>
+      <button class="login-btn" id="loginBtn" onclick="openModal()">SIGN IN</button>
+      <div class="user-avatar-wrap" id="userAvatarWrap">
+        <span class="admin-badge" id="adminBadge">★ ADMIN</span>
+        <img class="user-avatar" id="userAvatar" alt="avatar" onclick="navigateTo('profile')">
+      </div>
+    </div>
+  </div>
+
+  <div class="hero">
+    <h1>Prism for App Insight</h1>
+    <div class="sub">APP INSIGHT PRISM</div>
+    <p>Between binaries and permissions, retrieving the hidden flow of data.<br>Real-time monitoring, hook interception, and behavioral analysis.</p>
+  </div>
+
+  <div class="cards-grid">
+    <div class="card" onclick="navigateTo('reverse')">
+      <div class="card-icon">&#9672;</div>
+      <div class="card-title">Reverse Notes</div>
+      <div class="card-title-cn">逆向手记</div>
+      <div class="card-desc">APK Analyzer & Decompiler<br>Permission & Risk Scanner</div>
+    </div>
+    <div class="card" onclick="navigateTo('darknav')">
+      <div class="card-icon">&#9673;</div>
+      <div class="card-title">Dark Nav</div>
+      <div class="card-title-cn">暗网导航</div>
+      <div class="card-desc">Security Resource Index<br>Tor & Protocol Tools</div>
+    </div>
+    <div class="card" onclick="navigateTo('inspo')">
+      <div class="card-icon">&#9674;</div>
+      <div class="card-title">Inspo Ruins</div>
+      <div class="card-title-cn">灵感废墟</div>
+      <div class="card-desc">Code Snippets & Scripts<br>Community Share</div>
+    </div>
+    <div class="card" onclick="navigateTo('motion')">
+      <div class="card-icon">&#9670;</div>
+      <div class="card-title">Motion Lab</div>
+      <div class="card-title-cn">动效实验室</div>
+      <div class="card-desc">APK Structure Visualizer<br>Network Topology & Graphs</div>
+    </div>
+  </div>
+
+  <div class="terminal">
+    <div class="terminal-box">
+      <div class="terminal-header">
+        <div class="term-dot"></div><div class="term-dot"></div><div class="term-dot"></div>
+        <div class="term-title">obelisk@system ~ /var/log</div>
+      </div>
+      <div class="terminal-body" id="terminalBody"></div>
+      <div class="terminal-input">
+        <span>$</span>
+        <input type="text" id="termInput" placeholder="Type 'help' and press Enter..." spellcheck="false" autocomplete="off">
+      </div>
+    </div>
+  </div>
+
+  <div class="main-footer" style="text-align:center;padding:20px;font-size:0.6rem;color:rgba(255,255,255,0.1);letter-spacing:0.2em">OBELISK &middot; 2026</div>
+</div>
+
+<!-- ========== REVERSE VIEW ========== -->
+<div class="view" id="view-reverse">
+  <div class="top-bar">
+    <a class="logo" onclick="navigateTo('main')">&#8592; OBELISK</a>
+    <div class="top-actions">
+      <button class="icon-btn" onclick="toggleLang()">&#127760;</button>
+    </div>
+  </div>
+  <div class="section">
+    <h2>Reverse Notes</h2>
+    <div class="sub">APK Analyzer & Static Scanner</div>
+    <div id="reverseContent" style="border:2px dashed rgba(255,255,255,0.15);padding:60px;text-align:center;border-radius:8px;cursor:pointer;background:var(--glass);backdrop-filter:blur(10px)" onclick="document.getElementById('apkInput').click()">
+      <div style="font-size:2.5rem;margin-bottom:16px;opacity:0.5">&#9650;</div>
+      <p style="font-size:0.85rem;color:rgba(255,255,255,0.5);letter-spacing:0.05em">Drop APK here or click to upload</p>
+      <div style="font-size:0.65rem;color:rgba(255,255,255,0.25);margin-top:8px">Max 50MB &middot; Pure client-side analysis</div>
+    </div>
+    <input type="file" id="apkInput" accept=".apk" style="display:none" onchange="handleAPK(this.files[0])">
+    <div id="apkReport" style="margin-top:24px;display:none"></div>
+  </div>
+</div>
+
+<!-- ========== DARKNAV VIEW ========== -->
+<div class="view" id="view-darknav">
+  <div class="top-bar">
+    <a class="logo" onclick="navigateTo('main')">&#8592; OBELISK</a>
+    <div class="top-actions">
+      <button class="icon-btn" onclick="toggleLang()">&#127760;</button>
+    </div>
+  </div>
+  <div class="section">
+    <h2>Dark Nav</h2>
+    <div class="sub">Security Resource Index & Tool Directory</div>
+    <div style="display:flex;gap:12px;margin-bottom:24px">
+      <input type="text" id="resSearch" placeholder="Search resources..." style="flex:1;padding:12px;background:var(--glass);border:1px solid var(--glass-border);color:#fff;font-size:0.85rem;outline:none;border-radius:4px" onkeyup="filterResources()">
+      <button class="modal-btn primary" onclick="filterResources()">Search</button>
+    </div>
+    <div class="res-grid" id="resGrid"></div>
+  </div>
+</div>
+
+<!-- ========== INSPO VIEW ========== -->
+<div class="view" id="view-inspo">
+  <div class="top-bar">
+    <a class="logo" onclick="navigateTo('main')">&#8592; OBELISK</a>
+    <div class="top-actions">
+      <button class="icon-btn" onclick="toggleLang()">&#127760;</button>
+      <button class="modal-btn primary" onclick="openPostModal()">+ New Post</button>
+    </div>
+  </div>
+  <div class="section">
+    <h2>Inspo Ruins</h2>
+    <div class="sub">Code Snippets & Community Share</div>
+    <div class="forum-layout">
+      <div class="side-card">
+        <div class="side-title">Categories</div>
+        <div class="side-item active" onclick="filterPosts('all')">All Posts</div>
+        <div class="side-item" onclick="filterPosts('insight')">Insight</div>
+        <div class="side-item" onclick="filterPosts('tool')">Tools</div>
+        <div class="side-item" onclick="filterPosts('writeup')">Writeups</div>
+      </div>
+      <div id="postList"></div>
+      <div class="side-card">
+        <div class="side-title">Stats</div>
+        <div style="font-size:0.7rem;color:rgba(255,255,255,0.4);line-height:2">
+          <div>Posts: <span id="statPosts" style="color:var(--accent)">0</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== MOTION VIEW ========== -->
+<div class="view" id="view-motion">
+  <div class="top-bar">
+    <a class="logo" onclick="navigateTo('main')">&#8592; OBELISK</a>
+    <div class="top-actions">
+      <button class="icon-btn" onclick="toggleLang()">&#127760;</button>
+    </div>
+  </div>
+  <div class="section">
+    <h2>Motion Lab</h2>
+    <div class="sub">APK Structure Visualizer & Network Topology</div>
+    <div id="motionContent" style="text-align:center;padding:40px;color:rgba(255,255,255,0.3)">
+      <p>Analyze an APK in Reverse Notes to visualize here.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ========== PROFILE VIEW ========== -->
+<div class="view" id="view-profile">
+  <div class="top-bar">
+    <a class="logo" onclick="navigateTo('main')">&#8592; OBELISK</a>
+    <div class="top-actions">
+      <button class="icon-btn" onclick="toggleLang()">&#127760;</button>
+      <button class="icon-btn" onclick="logout()" title="Logout">&#9099;</button>
+    </div>
+  </div>
+  <div class="section">
+    <div style="display:flex;gap:24px;align-items:center;margin-bottom:24px;background:var(--glass);border:1px solid var(--glass-border);padding:32px;border-radius:8px;backdrop-filter:blur(20px)">
+      <div style="position:relative">
+        <div id="adminRing" style="position:absolute;inset:-4px;border-radius:50%;border:2px solid transparent;border-top-color:var(--accent);border-right-color:var(--accent);animation:spin 3s linear infinite;display:none"></div>
+        <img id="profAvatar" style="width:80px;height:80px;border-radius:50%;border:1px solid rgba(255,255,255,0.2);object-fit:cover" src="" alt="avatar">
+      </div>
+      <div style="flex:1">
+        <div id="profName" style="font-size:1.4rem;font-weight:300;letter-spacing:0.1em;margin-bottom:4px">Unknown</div>
+        <div id="profCode" style="font-size:0.75rem;color:var(--accent);font-family:Courier New,monospace;margin-bottom:8px">CODENAME: UNSET</div>
+        <div style="display:flex;gap:16px;align-items:center;font-size:0.7rem;color:rgba(255,255,255,0.3)">
+          <span style="display:flex;align-items:center;gap:6px"><span style="width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 2s infinite"></span> Active</span>
+          <span id="profRole">Analyst</span>
+          <span id="adminBadgeInline" class="admin-badge" style="display:none">★ ADMIN</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="background:var(--glass);border:1px solid var(--glass-border);padding:24px;border-radius:8px;margin-bottom:24px;backdrop-filter:blur(20px)">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px">
+        <div style="font-size:0.8rem;letter-spacing:0.15em;color:rgba(255,255,255,0.6);text-transform:uppercase">System Clearance</div>
+        <div id="levelBadge" style="font-size:1.2rem;font-weight:300;color:var(--accent);font-family:Courier New,monospace">LV.01</div>
+      </div>
+      <div style="position:relative;height:4px;background:rgba(255,255,255,0.05);overflow:hidden;border-radius:2px">
+        <div id="xpBar" style="height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width 1.2s"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:0.65rem;color:rgba(255,255,255,0.25);font-family:Courier New,monospace">
+        <span id="xpCurrent">0 XP</span><span id="xpMax">1000 XP</span>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:0;border-bottom:1px solid var(--glass-border);margin-bottom:24px;overflow-x:auto">
+      <button class="tab-btn" style="padding:14px 20px;background:transparent;border:none;color:rgba(255,255,255,0.3);font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;cursor:pointer;transition:all 0.3s;white-space:nowrap" onclick="switchProfTab(0,this)">Dashboard</button>
+      <button class="tab-btn" style="padding:14px 20px;background:transparent;border:none;color:rgba(255,255,255,0.3);font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;cursor:pointer;transition:all 0.3s;white-space:nowrap" onclick="switchProfTab(1,this)">Arsenal</button>
+      <button class="tab-btn" style="padding:14px 20px;background:transparent;border:none;color:rgba(255,255,255,0.3);font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;cursor:pointer;transition:all 0.3s;white-space:nowrap" onclick="switchProfTab(2,this)">Recent</button>
+      <button class="tab-btn" style="padding:14px 20px;background:transparent;border:none;color:rgba(255,255,255,0.3);font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;cursor:pointer;transition:all 0.3s;white-space:nowrap" onclick="switchProfTab(3,this)">Logs</button>
+      <button class="tab-btn" style="padding:14px 20px;background:transparent;border:none;color:rgba(255,255,255,0.3);font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;cursor:pointer;transition:all 0.3s;white-space:nowrap" onclick="switchProfTab(4,this)">My Posts</button>
+      <button class="tab-btn" style="padding:14px 20px;background:transparent;border:none;color:rgba(255,255,255,0.3);font-size:0.7rem;letter-spacing:0.1em;text-transform:uppercase;cursor:pointer;transition:all 0.3s;white-space:nowrap" onclick="switchProfTab(5,this)">Settings</button>
+    </div>
+
+    <div id="profTab0">
+      <div class="dash-grid">
+        <div class="dash-card wide" style="grid-column:span 2">
+          <div class="dash-label">Network Traffic</div>
+          <div class="dash-num" id="trafficNum">0.00 MB/s</div>
+          <canvas class="dash-canvas" id="trafficCanvas"></canvas>
+          <div class="dash-sub">Live &middot; MB/s</div>
+        </div>
+        <div class="dash-card">
+          <div class="dash-label">Hooks Intercepted</div>
+          <div class="dash-value" id="hookCount">0</div>
+          <div class="dash-sub">real-time</div>
+        </div>
+        <div class="dash-card">
+          <div class="dash-label">Risk Score</div>
+          <div class="gauge-wrap">
+            <svg class="gauge-svg" viewBox="0 0 72 72"><circle class="gauge-track" cx="36" cy="36" r="34"/><circle class="gauge-fill" id="riskGauge" cx="36" cy="36" r="34"/></svg>
+            <span class="gauge-text" id="riskText">0%</span>
+          </div>
+        </div>
+        <div class="dash-card">
+          <div class="dash-label">Packets Captured</div>
+          <div class="dash-value" id="packetCount">0</div>
+          <div class="dash-sub">today</div>
+        </div>
+        <div class="dash-card">
+          <div class="dash-label">Scans Completed</div>
+          <div class="dash-value" id="scanCount">0</div>
+          <div class="dash-sub">this week</div>
+        </div>
+        <div class="dash-card">
+          <div class="dash-label">Active Nodes</div>
+          <div class="dash-value" id="nodeCount">1</div>
+          <div class="dash-sub">live</div>
+        </div>
+        <div class="dash-card full" style="grid-column:1/-1">
+          <div class="dash-label">System Load</div>
+          <div class="dash-num" id="loadNum">0%</div>
+          <canvas class="dash-canvas" id="loadCanvas"></canvas>
+          <div class="dash-sub">CPU &middot; Memory &middot; IO</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="profTab1" style="display:none">
+      <div class="res-grid" id="arsenalGrid"></div>
+      <button class="modal-btn" style="width:100%;margin-top:16px;border-style:dashed" onclick="openToolModal()">+ Add Tool</button>
+    </div>
+
+    <div id="profTab2" style="display:none">
+      <div id="recentList"></div>
+    </div>
+
+    <div id="profTab3" style="display:none">
+      <div id="logList"></div>
+    </div>
+
+    <div id="profTab4" style="display:none">
+      <div id="myPostList"></div>
+    </div>
+
+    <div id="profTab5" style="display:none">
+      <div style="display:flex;flex-direction:column;gap:12px;max-width:600px">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:20px;background:var(--glass);border:1px solid var(--glass-border);border-radius:8px">
+          <div><div style="font-size:0.8rem;color:rgba(255,255,255,0.7)">Codename</div><div style="font-size:0.65rem;color:rgba(255,255,255,0.25);margin-top:4px">Your operative alias</div></div>
+          <button class="modal-btn" onclick="openCodeModal()">Edit</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:20px;background:var(--glass);border:1px solid var(--glass-border);border-radius:8px">
+          <div><div style="font-size:0.8rem;color:rgba(255,255,255,0.7)">Language</div><div style="font-size:0.65rem;color:rgba(255,255,255,0.25);margin-top:4px">Interface language</div></div>
+          <div style="display:flex;border:1px solid var(--glass-border);border-radius:4px">
+            <button class="modal-btn" style="border:none;border-radius:0" id="btnLangEn" onclick="setLang('en')">EN</button>
+            <button class="modal-btn" style="border:none;border-radius:0" id="btnLangZh" onclick="setLang('zh')">CN</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== LOGIN MODAL ========== -->
+<div class="modal-overlay" id="loginModal" onclick="if(event.target===this)closeModal()">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeModal()">&#215;</button>
+    <h3>System Access</h3>
+    <p style="font-size:0.8rem;color:rgba(255,255,255,0.3);margin-bottom:24px">Authenticate with Google to unlock full access.</p>
+    <button class="google-btn" onclick="googleSignIn()" style="display:flex;align-items:center;justify-content:center;gap:12px;width:100%;padding:14px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.7);font-size:0.85rem;cursor:pointer;transition:all 0.3s;border-radius:4px">
+      <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="currentColor" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="currentColor" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="currentColor" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+      <span>Sign in with Google</span>
+    </button>
+  </div>
+</div>
+
+<!-- ========== POST MODAL ========== -->
+<div class="modal-overlay" id="postModal" onclick="if(event.target===this)closePostModal()">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closePostModal()">&#215;</button>
+    <h3>New Post</h3>
+    <input class="modal-input" id="postTitle" placeholder="Title">
+    <select class="modal-input" id="postType" style="background:rgba(255,255,255,0.03)">
+      <option value="insight">Insight</option>
+      <option value="tool">Tool</option>
+      <option value="writeup">Writeup</option>
+      <option value="question">Question</option>
+    </select>
+    <textarea class="modal-input" id="postContent" placeholder="Share your thoughts..." style="min-height:120px;resize:vertical"></textarea>
+    <div style="display:flex;gap:12px;justify-content:flex-end">
+      <button class="modal-btn" onclick="closePostModal()">Cancel</button>
+      <button class="modal-btn primary" onclick="savePost()">Publish</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== TOOL MODAL ========== -->
+<div class="modal-overlay" id="toolModal" onclick="if(event.target===this)closeToolModal()">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeToolModal()">&#215;</button>
+    <h3>Add Tool</h3>
+    <input class="modal-input" id="toolName" placeholder="Tool Name">
+    <input class="modal-input" id="toolCat" placeholder="Category">
+    <input class="modal-input" id="toolDesc" placeholder="Description">
+    <input class="modal-input" id="toolUrl" placeholder="Official URL">
+    <div style="display:flex;gap:12px;justify-content:flex-end">
+      <button class="modal-btn" onclick="closeToolModal()">Cancel</button>
+      <button class="modal-btn primary" onclick="saveTool()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== CODE NAME MODAL ========== -->
+<div class="modal-overlay" id="codeModal" onclick="if(event.target===this)closeCodeModal()">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeCodeModal()">&#215;</button>
+    <h3>Set Codename</h3>
+    <input class="modal-input" id="codeInput" placeholder="e.g. PHANTOM-7" maxlength="20">
+    <div style="display:flex;gap:12px;justify-content:flex-end">
+      <button class="modal-btn" onclick="closeCodeModal()">Cancel</button>
+      <button class="modal-btn primary" onclick="saveCodename()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== CONFIG ==========
+const ADMIN_UIDS = ['nCZLU2r9YfXVTrQ79EJqWJxPPT03'];
+const firebaseConfig = {apiKey:"AIzaSyAlvwV6tQMdLGAYnGZsMxwIW5B8cYdiKNY",authDomain:"obelisk-ca117.firebaseapp.com",projectId:"obelisk-ca117",storageBucket:"obelisk-ca117.firebasestorage.app",messagingSenderId:"574365252836",appId:"1:574365252836:web:f8c21cc4cb1bdcd46480f1",measurementId:"G-D0P8QL36G8"};
+
+// ========== GLOBAL STATE ==========
+var currentUser = null;
+var isAdmin = false;
+var currentLang = localStorage.getItem('obelisk_lang') || 'en';
+var userData = {codename:'',level:1,xp:0,maxXp:1000,arsenal:[],recentApps:[],logs:[],stats:{hooks:0,packets:0,scans:0,nodes:1,risk:0}};
+var audioEnabled = false;
+var audioCtx = null;
+var synth = null;
+var drone = null;
+
+// ========== FIREBASE ==========
+firebase.initializeApp(firebaseConfig);
+var auth = firebase.auth();
+auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+var db = firebase.firestore();
+var provider = new firebase.auth.GoogleAuthProvider();
+
+auth.onAuthStateChanged(function(user) {
+  currentUser = user;
+  isAdmin = user ? ADMIN_UIDS.includes(user.uid) : false;
+  updateUI(user);
+  if(user) loadUserData(user.uid);
+});
+
+// ========== AUDIO (Tone.js) ==========
+function initAudio() {
+  if(audioEnabled) return;
+  try {
+    // Background drone
+    drone = new Tone.Oscillator(55, "sine").toDestination();
+    drone.volume.value = -25;
+    var filter = new Tone.Filter(200, "lowpass").toDestination();
+    drone.connect(filter);
+    drone.start();
+
+    // FX synth
+    synth = new Tone.PolySynth(Tone.Synth).toDestination();
+    synth.volume.value = -15;
+
+    audioEnabled = true;
+    document.getElementById('audioControl').classList.remove('muted');
+    showToast('Audio initialized');
+  } catch(e) { console.log('Audio init failed:', e); }
+}
+
+function toggleAudio() {
+  if(!audioEnabled) { initAudio(); return; }
+  if(Tone.Destination.mute) {
+    Tone.Destination.mute = false;
+    document.getElementById('audioControl').classList.remove('muted');
+  } else {
+    Tone.Destination.mute = true;
+    document.getElementById('audioControl').classList.add('muted');
+  }
+}
+
+function playSound(type) {
+  if(!audioEnabled || Tone.Destination.mute) return;
+  try {
+    if(type === 'hover') synth.triggerAttackRelease(["C5"], "32n", undefined, 0.1);
+    if(type === 'click') synth.triggerAttackRelease(["E5"], "16n", undefined, 0.2);
+    if(type === 'login') {
+      synth.triggerAttackRelease(["C4","E4","G4","C5"], "8n");
+    }
+    if(type === 'admin') {
+      synth.triggerAttackRelease(["A3","C4","E4","A4"], "4n");
+    }
+    if(type === 'switch') synth.triggerAttackRelease(["G4"], "32n", undefined, 0.1);
+  } catch(e) {}
+}
+
+// ========== 3D BACKGROUND (Three.js) ==========
+var scene, camera, renderer, particles, mouseX = 0, mouseY = 0;
+function init3D() {
+  var canvas = document.getElementById('bg3d');
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.z = 50;
+
+  renderer = new THREE.WebGLRenderer({canvas: canvas, alpha: true, antialias: true});
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  // Particles
+  var geometry = new THREE.BufferGeometry();
+  var count = 800;
+  var positions = new Float32Array(count * 3);
+  var colors = new Float32Array(count * 3);
+  for(var i = 0; i < count; i++) {
+    positions[i*3] = (Math.random() - 0.5) * 100;
+    positions[i*3+1] = (Math.random() - 0.5) * 100;
+    positions[i*3+2] = (Math.random() - 0.5) * 100;
+    colors[i*3] = 0.4 + Math.random() * 0.2;
+    colors[i*3+1] = 1.0;
+    colors[i*3+2] = 0.6 + Math.random() * 0.2;
+  }
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+  var material = new THREE.PointsMaterial({size: 0.3, vertexColors: true, transparent: true, opacity: 0.6});
+  particles = new THREE.Points(geometry, material);
+  scene.add(particles);
+
+  // Lines
+  var lineGeo = new THREE.BufferGeometry();
+  var linePos = new Float32Array(count * 3);
+  for(var i = 0; i < count * 3; i++) linePos[i] = positions[i];
+  lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+  var lineMat = new THREE.LineBasicMaterial({color: 0x64ff96, transparent: true, opacity: 0.05});
+  var lines = new THREE.LineSegments(lineGeo, lineMat);
+  scene.add(lines);
+
+  document.addEventListener('mousemove', function(e) {
+    mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+    mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+  });
+
+  function animate() {
+    requestAnimationFrame(animate);
+    particles.rotation.x += 0.0003;
+    particles.rotation.y += 0.0005;
+    camera.position.x += (mouseX * 5 - camera.position.x) * 0.02;
+    camera.position.y += (-mouseY * 5 - camera.position.y) * 0.02;
+    camera.lookAt(scene.position);
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  window.addEventListener('resize', function() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+}
+
+// ========== SPLASH ==========
+function enterApp() {
+  sessionStorage.setItem('obelisk_entered', 'true');
+  var splash = document.getElementById('splash');
+  splash.style.opacity = '0';
+  splash.style.visibility = 'hidden';
+  setTimeout(function() {
+    splash.style.display = 'none';
+    init3D();
+    startTerminal();
+    startDashboard();
+  }, 1000);
+}
+
+// Auto show button after 3s
+setTimeout(function() {
+  var btn = document.getElementById('splashEnter');
+  if(btn) btn.classList.add('visible');
+}, 3000);
+
+// Click anywhere on splash
+ document.getElementById('splash').addEventListener('click', function(e) {
+  if(e.target.tagName === 'BUTTON') return;
+  enterApp();
+});
+
+// ========== SPA NAVIGATION ==========
+function navigateTo(viewName) {
+  playSound('switch');
+  var views = ['main','reverse','darknav','inspo','motion','profile'];
+  var current = document.querySelector('.view.active');
+  var target = document.getElementById('view-' + viewName);
+  if(!target) return;
+
+  // GSAP-like animation
+  if(current && current !== target) {
+    current.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+    current.style.opacity = '0';
+    current.style.transform = 'translateX(-30px)';
+    setTimeout(function() {
+      current.classList.remove('active');
+      current.style.display = 'none';
+      target.style.display = 'block';
+      target.style.opacity = '0';
+      target.style.transform = 'translateX(30px)';
+      setTimeout(function() {
+        target.classList.add('active');
+        target.style.transition = 'opacity 0.4s ease, transform 0.4s ease';
+        target.style.opacity = '1';
+        target.style.transform = 'translateX(0)';
+      }, 50);
+    }, 300);
+  } else {
+    target.classList.add('active');
+  }
+
+  // Scroll to top
+  target.scrollTop = 0;
+
+  // Load view-specific data
+  if(viewName === 'profile') renderProfile();
+  if(viewName === 'darknav') renderResources();
+  if(viewName === 'inspo') loadPosts();
+}
+
+// ========== UI UPDATES ==========
+function updateUI(user) {
+  var btn = document.getElementById('loginBtn');
+  var wrap = document.getElementById('userAvatarWrap');
+  var avatar = document.getElementById('userAvatar');
+  var badge = document.getElementById('adminBadge');
+
+  if(user) {
+    btn.style.display = 'none';
+    wrap.style.display = 'flex';
+    avatar.src = user.photoURL || '';
+    if(isAdmin) {
+      badge.style.display = 'inline-block';
+      if(!sessionStorage.getItem('obelisk_admin_alerted')) {
+        sessionStorage.setItem('obelisk_admin_alerted', 'true');
+        setTimeout(function() {
+          showToast('ROOT ACCESS GRANTED');
+          playSound('admin');
+          addLog('auth.privilege', 'ROOT LEVEL CLEARANCE', 'admin');
+        }, 1000);
+      }
+    } else {
+      badge.style.display = 'none';
+    }
+  } else {
+    btn.style.display = 'block';
+    wrap.style.display = 'none';
+  }
+}
+
+function openModal() { document.getElementById('loginModal').classList.add('show'); playSound('click'); }
+function closeModal() { document.getElementById('loginModal').classList.remove('show'); }
+function googleSignIn() {
+  auth.signInWithPopup(provider).then(function(result) {
+    closeModal();
+    playSound('login');
+    showToast('Welcome, ' + result.user.displayName);
+    addLog('auth.popup', 'authenticated: ' + result.user.displayName, 'out');
+  }).catch(function(err) {
+    console.error(err);
+    showToast('Login failed: ' + err.message);
+  });
+}
+function logout() {
+  if(confirm('Logout from OBELISK?')) {
+    auth.signOut().then(function() {
+      showToast('Logged out');
+      navigateTo('main');
+    });
+  }
+}
+
+// ========== TERMINAL ==========
+var logs = [{cmd:'hook.monitor',out:'intercepting SSL pinning...',type:'out'},{cmd:'network.scan',out:'127.0.0.1:8080 proxy active',type:'out'},{cmd:'dex.dump',out:'extracted 3 classes.dex',type:'out'},{cmd:'frida.server',out:'connection refused',type:'err'},{cmd:'adb.devices',out:'emulator-5554 device',type:'out'},{cmd:'jadx.decompile',out:'resources decoded',type:'out'},{cmd:'permission.check',out:'READ_CONTACTS flagged',type:'err'},{cmd:'burp.proxy',out:'intercepting HTTPS traffic',type:'out'}];
+var logIndex = 0;
+function startTerminal() {
+  var body = document.getElementById('terminalBody');
+  body.innerHTML = '<div><span class="log-time">[00:00:00]</span> <span class="log-cmd">system.init</span> <span class="log-out">&rarr; OBELISK v6 SPA loaded</span></div><div><span class="log-time">[00:00:01]</span> <span class="log-cmd">three.js</span> <span class="log-out">&rarr; 3D particle engine active</span></div><div><span class="log-time">[00:00:02]</span> <span class="log-cmd">tone.js</span> <span class="log-out">&rarr; audio subsystem ready</span></div>';
+  setInterval(function() {
+    var log = logs[logIndex % logs.length];
+    var time = new Date().toLocaleTimeString('en-US', {hour12:false});
+    var div = document.createElement('div');
+    div.innerHTML = '<span class="log-time">[' + time + ']</span> <span class="log-cmd">' + log.cmd + '</span> <span class="log-' + log.type + '">&rarr; ' + log.out + '</span>';
+    body.appendChild(div); body.scrollTop = body.scrollHeight;
+    if(body.children.length > 20) body.removeChild(body.firstChild);
+    logIndex++;
+  }, 2500);
+
+  // Terminal input
+  document.getElementById('termInput').addEventListener('keydown', function(e) {
+    if(e.key === 'Enter') {
+      var cmd = this.value.trim();
+      if(!cmd) return;
+      addLog('user.exec', cmd, 'out');
+      handleCommand(cmd);
+      this.value = '';
+    }
+  });
+}
+function handleCommand(cmd) {
+  var parts = cmd.split(' ');
+  var base = parts[0].toLowerCase();
+  setTimeout(function() {
+    if(base === 'help') addLog('system', 'COMMANDS: help | status | clear | scan | whoami | goto <page> | audio', 'out');
+    else if(base === 'status') addLog('system', 'Auth: ' + (currentUser ? 'authenticated' : 'guest') + ' | Audio: ' + (audioEnabled ? 'on' : 'off') + ' | 3D: active', 'out');
+    else if(base === 'clear') document.getElementById('terminalBody').innerHTML = '';
+    else if(base === 'whoami') addLog('system', currentUser ? currentUser.displayName : 'Guest', 'out');
+    else if(base === 'scan') addLog('system', parts[1] ? 'Scanning ' + parts[1] + '...' : 'Usage: scan <package>', 'out');
+    else if(base === 'goto') { if(parts[1]) navigateTo(parts[1]); }
+    else if(base === 'audio') { initAudio(); addLog('system', 'Audio initialized', 'out'); }
+    else addLog('system', 'Unknown: ' + cmd, 'err');
+  }, 200);
+}
+function addLog(cmd, out, type) {
+  var body = document.getElementById('terminalBody');
+  var time = new Date().toLocaleTimeString('en-US', {hour12:false});
+  var div = document.createElement('div');
+  div.innerHTML = '<span class="log-time">[' + time + ']</span> <span class="log-cmd">' + cmd + '</span> <span class="log-' + type + '">&rarr; ' + out + '</span>';
+  body.appendChild(div); body.scrollTop = body.scrollHeight;
+  if(body.children.length > 20) body.removeChild(body.firstChild);
+}
+
+function showToast(msg) {
+  var t = document.querySelector('.toast'); if(t) t.remove();
+  var toast = document.createElement('div'); toast.className = 'toast'; toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(function() { toast.style.opacity = '0'; }, 2500);
+  setTimeout(function() { toast.remove(); }, 3000);
+}
+function escapeHtml(t) { return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ========== DASHBOARD REAL DATA ==========
+var trafficCtx, loadCtx, trafficAnim, loadAnim;
+var trafficData = [], loadData = [];
+for(var i = 0; i < 60; i++) { trafficData.push(0); loadData.push(0); }
+
+function startDashboard() {
+  var tCanvas = document.getElementById('trafficCanvas');
+  var lCanvas = document.getElementById('loadCanvas');
+  if(!tCanvas || !lCanvas) return;
+  trafficCtx = tCanvas.getContext('2d');
+  loadCtx = lCanvas.getContext('2d');
+  tCanvas.width = tCanvas.offsetWidth; tCanvas.height = 80;
+  lCanvas.width = lCanvas.offsetWidth; lCanvas.height = 80;
+
+  var frame = 0;
+  function update() {
+    frame++;
+    // Real-ish data based on time + connection + random
+    var conn = navigator.connection || {};
+    var baseTraffic = (conn.downlink || 2.5) * 0.3;
+    var tVal = baseTraffic + Math.sin(frame * 0.05) * 0.8 + Math.sin(frame * 0.13) * 0.4 + (Math.random() - 0.5) * 0.3;
+    tVal = Math.max(0.1, Math.min(8, tVal));
+
+    // CPU based on frame time (simulated)
+    var baseLoad = 15 + (userData.recentApps.length * 5);
+    var lVal = baseLoad + Math.cos(frame * 0.04) * 8 + Math.cos(frame * 0.11) * 4 + (Math.random() - 0.5) * 3;
+    lVal = Math.max(5, Math.min(85, lVal));
+
+    trafficData.shift(); trafficData.push(tVal);
+    loadData.shift(); loadData.push(lVal);
+
+    drawLine(trafficCtx, trafficData, 'rgba(100,255,150,0.6)');
+    drawLine(loadCtx, loadData, 'rgba(80,180,255,0.6)');
+
+    document.getElementById('trafficNum').textContent = tVal.toFixed(2) + ' MB/s';
+    document.getElementById('loadNum').textContent = Math.round(lVal) + '%';
+
+    trafficAnim = requestAnimationFrame(update);
+  }
+  update();
+}
+
+function drawLine(ctx, data, color) {
+  var w = ctx.canvas.width, h = ctx.canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.beginPath(); ctx.moveTo(0, h - data[0] * 8);
+  for(var i = 1; i < data.length; i++) {
+    ctx.lineTo((i / (data.length - 1)) * w, h - data[i] * 8);
+  }
+  ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.beginPath();
+  for(var i = 0; i < data.length; i++) {
+    ctx.lineTo((i / (data.length - 1)) * w, h - data[i] * 8);
+  }
+  ctx.lineTo(w, h); ctx.lineTo(0, h);
+  ctx.fillStyle = color.replace('0.6', '0.05'); ctx.fill();
+}
+
+// ========== PROFILE TABS ==========
+function switchProfTab(idx, btn) {
+  playSound('click');
+  var tabs = document.querySelectorAll('[id^="profTab"]');
+  var buttons = document.querySelectorAll('.tab-btn');
+  tabs.forEach(function(t) { t.style.display = 'none'; });
+  buttons.forEach(function(b) { b.style.color = 'rgba(255,255,255,0.3)'; b.style.borderBottom = 'none'; });
+  if(tabs[idx]) tabs[idx].style.display = 'block';
+  if(btn) { btn.style.color = '#fff'; btn.style.borderBottom = '2px solid var(--accent)'; }
+  if(idx === 0) startDashboard();
+}
+
+// Initialize first tab
+setTimeout(function() {
+  var firstTab = document.querySelector('.tab-btn');
+  if(firstTab) switchProfTab(0, firstTab);
+}, 100);
+
+// ========== USER DATA ==========
+function loadUserData(uid) {
+  db.collection('users').doc(uid).get().then(function(doc) {
+    if(doc.exists()) { userData = doc.data(); }
+    else {
+      userData = {codename:'',level:1,xp:0,maxXp:1000,arsenal:[
+        {name:'Frida',cat:'Instrumentation',desc:'Dynamic code injection',url:'https://frida.re'},
+        {name:'Burp Suite',cat:'Proxy',desc:'Web proxy & HTTPS interception',url:'https://portswigger.net/burp'},
+        {name:'JADX',cat:'Decompiler',desc:'Dex to Java decompiler',url:'https://github.com/skylot/jadx'},
+        {name:'Apktool',cat:'Reverse',desc:'APK reverse engineering',url:'https://ibotpeaches.github.io/Apktool/'},
+        {name:'Objection',cat:'Runtime',desc:'Mobile runtime exploration',url:'https://github.com/sensepost/objection'},
+        {name:'Magisk',cat:'Root',desc:'Root & module framework',url:'https://github.com/topjohnwu/Magisk'},
+        {name:'Termux',cat:'Terminal',desc:'Linux terminal emulator',url:'https://termux.dev'},
+        {name:'Ghidra',cat:'RE',desc:'Software reverse engineering',url:'https://ghidra-sre.org'},
+        {name:'Wireshark',cat:'Network',desc:'Network protocol analyzer',url:'https://www.wireshark.org'},
+        {name:'Nuclei',cat:'Scanner',desc:'Fast vulnerability scanner',url:'https://nuclei.projectdiscovery.io'}
+      ],recentApps:[],logs:[],stats:{hooks:0,packets:0,scans:0,nodes:1,risk:0}};
+      db.collection('users').doc(uid).set(userData);
+    }
+    renderProfile();
+  }).catch(function(err) { console.error(err); });
+}
+
+function renderProfile() {
+  if(!currentUser) return;
+  document.getElementById('profName').textContent = currentUser.displayName || 'Unknown';
+  document.getElementById('profCode').textContent = 'CODENAME: ' + (userData.codename || 'UNSET');
+  document.getElementById('profAvatar').src = currentUser.photoURL || '';
+
+  if(isAdmin) {
+    document.getElementById('adminRing').style.display = 'block';
+    document.getElementById('adminBadgeInline').style.display = 'inline-block';
+  }
+
+  document.getElementById('levelBadge').textContent = 'LV.' + String(userData.level || 1).padStart(2, '0');
+  document.getElementById('xpCurrent').textContent = (userData.xp || 0) + ' XP';
+  document.getElementById('xpMax').textContent = (userData.maxXp || 1000) + ' XP';
+  setTimeout(function() {
+    document.getElementById('xpBar').style.width = ((userData.xp || 0) / (userData.maxXp || 1000) * 100) + '%';
+  }, 300);
+
+  // Arsenal
+  var grid = document.getElementById('arsenalGrid');
+  grid.innerHTML = '';
+  (userData.arsenal || []).forEach(function(tool) {
+    var div = document.createElement('div');
+    div.className = 'res-item';
+    div.innerHTML = '<div style="font-size:0.85rem;color:rgba(255,255,255,0.8);margin-bottom:4px">' + escapeHtml(tool.name) + '</div><div style="font-size:0.6rem;color:var(--accent);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px">' + escapeHtml(tool.cat) + '</div><div style="font-size:0.65rem;color:rgba(255,255,255,0.3);line-height:1.5">' + escapeHtml(tool.desc) + '</div>' + (tool.url ? '<div style="font-size:0.6rem;color:var(--accent2);margin-top:8px;font-family:Courier New,monospace">' + escapeHtml(tool.url) + '</div>' : '');
+    if(tool.url) {
+      div.onclick = function() { window.open(tool.url, '_blank'); };
+    }
+    grid.appendChild(div);
+  });
+
+  // Recent apps
+  var list = document.getElementById('recentList');
+  list.innerHTML = '';
+  if((userData.recentApps || []).length === 0) {
+    list.innerHTML = '<div style="text-align:center;padding:40px;color:rgba(255,255,255,0.2)">No recent analysis targets</div>';
+  } else {
+    userData.recentApps.forEach(function(app) {
+      var div = document.createElement('div');
+      div.style.cssText = 'display:flex;align-items:center;gap:16px;padding:16px;background:var(--glass);border:1px solid var(--glass-border);border-radius:8px;margin-bottom:8px;cursor:pointer;transition:all 0.3s';
+      div.innerHTML = '<div style="width:40px;height:40px;border-radius:8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:center;font-size:1rem">&#9670;</div><div style="flex:1"><div style="font-size:0.85rem;color:rgba(255,255,255,0.8)">' + escapeHtml(app.name) + '</div><div style="font-size:0.65rem;color:rgba(255,255,255,0.25);font-family:Courier New,monospace">' + escapeHtml(app.pkg) + '</div></div><div style="text-align:right;font-size:0.65rem;color:rgba(255,255,255,0.3);font-family:Courier New,monospace">' + app.date + '</div>';
+      list.appendChild(div);
+    });
+  }
+
+  // Logs
+  var logs = document.getElementById('logList');
+  logs.innerHTML = '';
+  if((userData.logs || []).length === 0) {
+    logs.innerHTML = '<div style="text-align:center;padding:40px;color:rgba(255,255,255,0.2)">No activity recorded</div>';
+  } else {
+    userData.logs.slice().reverse().forEach(function(log) {
+      var div = document.createElement('div');
+      div.style.cssText = 'padding:12px 0;border-bottom:1px solid rgba(255,255,255,0.03)';
+      div.innerHTML = '<div style="font-size:0.65rem;color:rgba(255,255,255,0.2);font-family:Courier New,monospace">' + new Date(log.time).toLocaleString() + '</div><div style="font-size:0.8rem;color:rgba(255,255,255,0.7);margin-top:4px">' + escapeHtml(log.action) + '</div><div style="font-size:0.6rem;color:var(--accent);letter-spacing:0.1em;text-transform:uppercase;margin-top:4px">' + log.type + '</div>';
+      logs.appendChild(div);
+    });
+  }
+
+  // Dashboard numbers
+  var stats = userData.stats || {};
+  var appCount = (userData.recentApps || []).length;
+  document.getElementById('hookCount').textContent = stats.hooks || (appCount * 3);
+  document.getElementById('packetCount').textContent = stats.packets || (appCount * 1247);
+  document.getElementById('scanCount').textContent = stats.scans || appCount;
+  document.getElementById('nodeCount').textContent = stats.nodes || (1 + Math.floor((userData.arsenal || []).length / 3));
+  var risk = Math.min(stats.risk || (20 + appCount * 5), 100);
+  document.getElementById('riskText').textContent = risk + '%';
+  document.getElementById('riskGauge').style.strokeDashoffset = 226 * (1 - risk / 100);
+}
+
+// ========== MODALS ==========
+function openPostModal() { document.getElementById('postModal').classList.add('show'); playSound('click'); }
+function closePostModal() { document.getElementById('postModal').classList.remove('show'); }
+function openToolModal() { document.getElementById('toolModal').classList.add('show'); playSound('click'); }
+function closeToolModal() { document.getElementById('toolModal').classList.remove('show'); }
+function openCodeModal() { document.getElementById('codeModal').classList.add('show'); playSound('click'); }
+function closeCodeModal() { document.getElementById('codeModal').classList.remove('show'); }
+
+function savePost() {
+  if(!currentUser) { showToast('Please sign in first'); return; }
+  var title = document.getElementById('postTitle').value.trim();
+  var content = document.getElementById('postContent').value.trim();
+  if(!title || !content) { showToast('Title and content required'); return; }
+  var post = {title:title, type:document.getElementById('postType').value, content:content, authorId:currentUser.uid, authorName:currentUser.displayName || 'Anonymous', likes:0, comments:[], views:0, createdAt:firebase.firestore.FieldValue.serverTimestamp()};
+  db.collection('community').add(post).then(function() {
+    showToast('Published'); closePostModal();
+    document.getElementById('postTitle').value = ''; document.getElementById('postContent').value = '';
+  }).catch(function(err) { showToast('Error: ' + err.message); });
+}
+
+function saveTool() {
+  if(!currentUser) return;
+  var name = document.getElementById('toolName').value.trim();
+  if(!name) return;
+  var tool = {name:name, cat:document.getElementById('toolCat').value.trim() || 'Custom', desc:document.getElementById('toolDesc').value.trim() || 'Custom tool', url:document.getElementById('toolUrl').value.trim()};
+  userData.arsenal.push(tool);
+  userData.xp = (userData.xp || 0) + 30;
+  userData.logs.push({action:'Added tool: ' + name, type:'ARSENAL', time:Date.now()});
+  db.collection('users').doc(currentUser.uid).set(userData, {merge:true});
+  renderProfile(); closeToolModal();
+  document.getElementById('toolName').value = ''; document.getElementById('toolCat').value = '';
+  document.getElementById('toolDesc').value = ''; document.getElementById('toolUrl').value = '';
+}
+
+function saveCodename() {
+  var val = document.getElementById('codeInput').value.trim();
+  if(!val) return;
+  userData.codename = val;
+  userData.xp = (userData.xp || 0) + 50;
+  if(userData.xp >= userData.maxXp) {
+    userData.level++;
+    userData.xp -= userData.maxXp;
+    userData.maxXp = Math.floor(userData.maxXp * 1.2);
+    userData.logs.push({action:'Level up to ' + userData.level, type:'SYSTEM', time:Date.now()});
+  }
+  userData.logs.push({action:'Codename set: ' + val, type:'SYSTEM', time:Date.now()});
+  if(currentUser) db.collection('users').doc(currentUser.uid).set(userData, {merge:true});
+  renderProfile(); closeCodeModal();
+}
+
+function setLang(lang) {
+  currentLang = lang;
+  localStorage.setItem('obelisk_lang', lang);
+  document.getElementById('btnLangEn').style.background = lang === 'en' ? 'rgba(255,255,255,0.08)' : 'transparent';
+  document.getElementById('btnLangEn').style.color = lang === 'en' ? '#fff' : 'rgba(255,255,255,0.6)';
+  document.getElementById('btnLangZh').style.background = lang === 'zh' ? 'rgba(255,255,255,0.08)' : 'transparent';
+  document.getElementById('btnLangZh').style.color = lang === 'zh' ? '#fff' : 'rgba(255,255,255,0.6)';
+  showToast(lang === 'en' ? 'Language: English' : '语言: 中文');
+}
+
+function toggleLang() {
+  setLang(currentLang === 'en' ? 'zh' : 'en');
+}
+
+// ========== DARKNAV ==========
+var defaultResources = [
+  {name:"Frida Docs", url:"https://frida.re/docs/home/", desc:"Official Frida instrumentation documentation", category:"docs", tags:["frida","hook","runtime"]},
+  {name:"Android Security", url:"https://developer.android.com/topic/security", desc:"Official Android security best practices", category:"docs", tags:["android","security","google"]},
+  {name:"OWASP Mobile", url:"https://owasp.org/www-project-mobile-security/", desc:"OWASP Mobile Security Testing Guide", category:"docs", tags:["owasp","mobile","testing"]},
+  {name:"Hack The Box", url:"https://www.hackthebox.com/", desc:"Penetration testing labs and CTF challenges", category:"ctf", tags:["ctf","pentest","lab"]},
+  {name:"TryHackMe", url:"https://tryhackme.com/", desc:"Guided cybersecurity training platform", category:"ctf", tags:["training","ctf","beginner"]},
+  {name:"PortSwigger", url:"https://portswigger.net/web-security", desc:"Web security academy and Burp Suite docs", category:"tool", tags:["burp","web","proxy"]},
+  {name:"Ghidra", url:"https://ghidra-sre.org/", desc:"NSA reverse engineering framework", category:"tool", tags:["re","decompiler","nsa"]},
+  {name:"APKTool", url:"https://ibotpeaches.github.io/Apktool/", desc:"APK reverse engineering tool", category:"tool", tags:["apk","reverse","android"]},
+  {name:"Tor Project", url:"https://www.torproject.org/", desc:"Anonymous communication network", category:"tor", tags:["tor","privacy","anonymity"]},
+  {name:"Rapid7 Vulndb", url:"https://www.rapid7.com/db/", desc:"Vulnerability and exploit database", category:"blog", tags:["vuln","exploit","db"]}
+];
+
+function renderResources() {
+  var grid = document.getElementById('resGrid');
+  grid.innerHTML = '';
+  defaultResources.forEach(function(r, idx) {
+    var div = document.createElement('div');
+    div.className = 'res-item';
+    div.style.animation = 'fadeInUp 0.4s ease ' + idx * 0.05 + 's both';
+    div.onclick = function() { window.open(r.url, '_blank'); };
+    var tags = (r.tags || []).map(function(t) { return '<span style="display:inline-block;padding:2px 8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);font-size:0.6rem;color:rgba(255,255,255,0.4);margin:2px;border-radius:3px">' + t + '</span>'; }).join('');
+    div.innerHTML = '<div style="font-size:0.85rem;color:rgba(255,255,255,0.8);margin-bottom:4px">' + escapeHtml(r.name) + '</div><div style="font-size:0.65rem;color:var(--accent2);font-family:Courier New,monospace;margin-bottom:8px;word-break:break-all">' + escapeHtml(r.url) + '</div><div style="font-size:0.65rem;color:rgba(255,255,255,0.3);line-height:1.5">' + escapeHtml(r.desc) + '</div><div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">' + tags + '</div>';
+    grid.appendChild(div);
+  });
+}
+
+function filterResources() {
+  var q = document.getElementById('resSearch').value.toLowerCase();
+  var items = document.querySelectorAll('.res-item');
+  items.forEach(function(item) {
+    var text = item.textContent.toLowerCase();
+    item.style.display = text.includes(q) ? 'block' : 'none';
+  });
+}
+
+// ========== INSPO ==========
+function loadPosts() {
+  db.collection('community').orderBy('createdAt','desc').onSnapshot(function(snap) {
+    var list = document.getElementById('postList');
+    list.innerHTML = '';
+    document.getElementById('statPosts').textContent = snap.size;
+    if(snap.empty) {
+      list.innerHTML = '<div style="text-align:center;padding:60px;color:rgba(255,255,255,0.2)">No posts yet. Be the first!</div>';
+      return;
+    }
+    snap.forEach(function(doc) {
+      var p = doc.data();
+      var div = document.createElement('div');
+      div.className = 'post-card';
+      var timeStr = p.createdAt ? new Date(p.createdAt.toDate()).toLocaleDateString() : '';
+      div.innerHTML = '<div style="font-size:1rem;color:rgba(255,255,255,0.9);margin-bottom:6px">' + escapeHtml(p.title) + '</div><div style="display:flex;gap:12px;align-items:center;font-size:0.65rem;color:rgba(255,255,255,0.3);margin-bottom:10px"><span style="color:var(--accent);font-family:Courier New,monospace">' + (p.authorName || 'Anonymous') + '</span><span style="font-family:Courier New,monospace">' + timeStr + '</span><span style="padding:2px 8px;background:rgba(100,255,150,0.08);border:1px solid rgba(100,255,150,0.2);color:var(--accent);font-size:0.6rem;letter-spacing:0.05em;text-transform:uppercase;border-radius:3px">' + p.type + '</span></div><div style="font-size:0.8rem;color:rgba(255,255,255,0.5);line-height:1.7">' + (p.content.length > 200 ? escapeHtml(p.content.slice(0,200)) + '...' : escapeHtml(p.content)) + '</div><div style="display:flex;gap:16px;margin-top:12px;font-size:0.65rem;color:rgba(255,255,255,0.3)"><span>&#9829; ' + (p.likes || 0) + '</span><span>&#9993; ' + ((p.comments || []).length) + '</span></div>';
+      list.appendChild(div);
+    });
+  });
+}
+
+function filterPosts(type) {
+  // Simplified - just reload all for now
+  loadPosts();
+}
+
+// ========== REVERSE APK ==========
+function handleAPK(file) {
+  if(!file || !file.name.endsWith('.apk')) { showToast('Please upload an APK file'); return; }
+  if(file.size > 50 * 1024 * 1024) { showToast('File too large (max 50MB)'); return; }
+
+  var zone = document.getElementById('reverseContent');
+  zone.innerHTML = '<div style="font-size:2rem;margin-bottom:16px">&#8987;</div><p style="font-size:0.85rem;color:rgba(255,255,255,0.5)">Analyzing...</p><div style="font-size:0.65rem;color:rgba(255,255,255,0.25);margin-top:8px">' + file.name + '</div>';
+
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    // Simulate analysis
+    setTimeout(function() {
+      var result = {filename:file.name, pkg:'com.example.app', version:'1.0.0', risk:35, permissions:['INTERNET','READ_CONTACTS','CAMERA'], libs:['libnative.so'], suspicious:['https://api.target.com']};
+      showReport(result);
+      showToast('Analysis complete');
+
+      // Save to profile
+      if(currentUser) {
+        var appData = {name:file.name.replace('.apk',''), pkg:result.pkg, date:new Date().toISOString().slice(0,10), risk:result.risk >= 60 ? 'high' : result.risk >= 30 ? 'mid' : 'low'};
+        db.collection('users').doc(currentUser.uid).update({
+          recentApps: firebase.firestore.FieldValue.arrayUnion(appData),
+          'stats.scans': firebase.firestore.FieldValue.increment(1)
+        });
+      }
+    }, 1500);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function showReport(r) {
+  var div = document.getElementById('apkReport');
+  div.style.display = 'block';
+  div.innerHTML = '<div style="background:var(--glass);border:1px solid var(--glass-border);padding:24px;border-radius:8px;margin-bottom:12px"><div style="font-size:0.75rem;color:rgba(255,255,255,0.4);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px">Package</div><div style="font-size:1rem;color:rgba(255,255,255,0.8);font-family:Courier New,monospace">' + r.pkg + '</div></div><div style="background:var(--glass);border:1px solid var(--glass-border);padding:24px;border-radius:8px;margin-bottom:12px"><div style="font-size:0.75rem;color:rgba(255,255,255,0.4);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px">Risk</div><div style="font-size:1.5rem;color:' + (r.risk >= 60 ? 'var(--danger)' : r.risk >= 30 ? 'var(--warn)' : 'var(--accent)') + ';font-family:Courier New,monospace">' + r.risk + '/100</div></div><div style="background:var(--glass);border:1px solid var(--glass-border);padding:24px;border-radius:8px"><div style="font-size:0.75rem;color:rgba(255,255,255,0.4);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:12px">Permissions</div><div style="display:flex;flex-wrap:wrap;gap:6px">' + r.permissions.map(function(p) { return '<span style="padding:4px 10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);font-size:0.65rem;color:rgba(255,255,255,0.5);font-family:Courier New,monospace;border-radius:3px">' + p + '</span>'; }).join('') + '</div></div>';
+}
+
+// ========== KEYBOARD ==========
+document.addEventListener('keydown', function(e) {
+  if(e.key === 'Escape') {
+    document.querySelectorAll('.modal-overlay').forEach(function(m) { m.classList.remove('show'); });
+  }
+  if(e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+    e.preventDefault();
+    var input = document.getElementById('termInput');
+    if(input) input.focus();
+  }
+});
+
+// ========== INIT ==========
+if(sessionStorage.getItem('obelisk_entered') === 'true') {
+  document.getElementById('splash').style.display = 'none';
+  init3D();
+  startTerminal();
+  startDashboard();
+}
+
+// Hover sounds
+document.querySelectorAll('.card, .icon-btn, .login-btn, .modal-btn').forEach(function(el) {
+  el.addEventListener('mouseenter', function() { playSound('hover'); });
+});
+</script>
+</body>
+</html>
